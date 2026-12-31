@@ -18,7 +18,7 @@ Nel repository su GitHub: **Settings → Pages → Branch: main, cartella / (roo
 2. **Estensioni → Apps Script**. Cancella quello che c'è, incolla tutto il contenuto di [`Codice.gs`](Codice.gs) e salva.
 3. Ricarica la pagina del foglio: dopo qualche secondo compare il menu **Spese di casa**.
 4. Scegli **1. Imposta la password amministratore**. La prima volta Google chiede l'autorizzazione: se avvisa che l'app non è verificata, è normale perché lo script è tuo (**Avanzate → Apri il progetto**). Poi scegli di nuovo la stessa voce del menu e scrivi la password.
-5. Scegli **2. Attiva il backup notturno**.
+5. Scegli **2. Attiva il backup notturno**. Facoltativo: ogni notte aggiorna un solo file nella cartella *Backup Spese di casa* del tuo Drive. Si ripristina dall'app con **Altro → Ripristina da una copia di sicurezza**.
 
 ### 3. Attiva il collegamento
 In Apps Script: **Esegui il deployment → Nuovo deployment → ingranaggio → App web**, con **Esegui come: Me** e **Chi ha accesso: Chiunque**. Copia l'indirizzo che finisce con `/exec`.
