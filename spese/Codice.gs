@@ -21,7 +21,7 @@
  *  - amministratore   : con la password modifica, elimina, importa, gestisce persone e voci.
  */
 var CARTELLA_BACKUP = 'Backup Spese di casa';
-var BACKUP_DA_TENERE = 30;
+var FILE_BACKUP = 'spese-copia-di-sicurezza.json';   // un solo file, riscritto ogni notte
 var MINUTI_AMMINISTRATORE = 30;   // dopo quanti minuti senza attivita' va riscritta la password
 var MAX_OPERAZIONI = 1000;
 
@@ -51,6 +51,7 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('Spese di casa')
     .addItem('1. Imposta la password amministratore', 'impostaPassword')
     .addItem('2. Attiva il backup notturno', 'attivaBackup')
+    .addItem('Disattiva il backup notturno', 'disattivaBackup')
     .addSeparator()
     .addItem('Scollega tutti i telefoni', 'scollegaTutti')
     .addToUi();
@@ -428,22 +429,35 @@ function leggiFoglio_(b) {
 }
 
 /* ---------------------------------------------------------------- backup */
+/** Un solo file, sempre lo stesso: si ripristina dall'app con "Ripristina da una copia di sicurezza". */
 function backupGiornaliero() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var it = DriveApp.getFoldersByName(CARTELLA_BACKUP);
-  var cart = it.hasNext() ? it.next() : DriveApp.createFolder(CARTELLA_BACKUP);
-  var pre = ss.getName() + ' - backup ';
-  DriveApp.getFileById(ss.getId()).makeCopy(pre + Utilities.formatDate(new Date(), ss.getSpreadsheetTimeZone(), 'yyyy-MM-dd HH.mm'), cart);
-  var f = [], fi = cart.getFiles();
-  while (fi.hasNext()) { var x = fi.next(); if (x.getName().indexOf(pre) === 0) f.push(x); }
-  f.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); });
-  f.slice(BACKUP_DA_TENERE).forEach(function (y) { y.setTrashed(true); });
+  var l = LockService.getScriptLock();
+  if (!l.tryLock(60000)) throw new Error('Foglio occupato: il backup verra\' rifatto la prossima notte');
+  try {
+    var dati = risposta_(SpreadsheetApp.getActiveSpreadsheet(), '', true, { rifiutati: [] }).dati;
+    if (!dati.persone.length) return false;           // foglio vuoto: non si cancella la copia buona
+    dati.app = 'spese-di-casa'; dati.versione = 1; dati.il = new Date().toISOString();
+    var testo = JSON.stringify(dati);
+    var it = DriveApp.getFoldersByName(CARTELLA_BACKUP);
+    var cart = it.hasNext() ? it.next() : DriveApp.createFolder(CARTELLA_BACKUP);
+    var f = cart.getFilesByName(FILE_BACKUP);
+    if (f.hasNext()) f.next().setContent(testo); else cart.createFile(FILE_BACKUP, testo, 'application/json');
+    return true;
+  } finally { l.releaseLock(); }
+}
+function togliBackup_() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'backupGiornaliero') ScriptApp.deleteTrigger(t); });
 }
 function attivaBackup() {
-  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'backupGiornaliero') ScriptApp.deleteTrigger(t); });
+  togliBackup_();
   ScriptApp.newTrigger('backupGiornaliero').timeBased().everyDays(1).atHour(3).create();
-  backupGiornaliero();
-  SpreadsheetApp.getUi().alert('Backup attivato: ogni notte una copia nella cartella "' + CARTELLA_BACKUP + '" del tuo Drive (la prima e\' gia\' stata fatta).');
+  var fatto = backupGiornaliero();
+  SpreadsheetApp.getUi().alert('Backup attivato: ogni notte viene aggiornato un solo file, "' + FILE_BACKUP + '", nella cartella "' + CARTELLA_BACKUP + '" del tuo Drive.' +
+    (fatto ? ' La prima copia e\' gia\' pronta.' : ' Il foglio e\' ancora vuoto: la prima copia arrivera\' dopo che avrai caricato i dati.'));
+}
+function disattivaBackup() {
+  togliBackup_();
+  SpreadsheetApp.getUi().alert('Backup disattivato. Le copie gia\' fatte restano nel tuo Drive.');
 }
 
 /* --------------------------------------------------------------- utilita' */
