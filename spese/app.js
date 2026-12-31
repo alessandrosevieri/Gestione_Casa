@@ -4,7 +4,7 @@
    I dati stanno nel foglio Google di chi installa l'app e, in copia, sui
    telefoni collegati. Chi scarica questo codice ottiene un'app vuota.
    ===================================================================== */
-const VERSIONE = '1.0';
+const VERSIONE = '1.1';
 const LS = { cfg: 'spese_v1_cfg', dati: 'spese_v1_dati', coda: 'spese_v1_coda', rif: 'spese_v1_rifiutate', q: 'spese_v1_filtri', loc: 'spese_v1_locale' };
 const TAB = ['persone', 'voci', 'auto', 'mov'];
 const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
@@ -29,6 +29,8 @@ function leggi(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.
 function scrivi(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { toast('Memoria del browser piena: sincronizza e avvisa l\'amministratore'); return false; } }
 const salvaCfg = () => scrivi(LS.cfg, cfg);
 function salva() { scrivi(LS.coda, coda); scrivi(LS.rif, rifiutate); scrivi(LS.dati, S); cache = null; }
+const sceltaAuto = () => cfg.locale || cfg.ver >= 2;   // serve la versione aggiornata di Codice.gs
+const autoDi = m => m.w || m.p;                        // senza indicazione, e' l'auto di chi ha pagato
 const isAdm = () => cfg.locale || !!adm;
 const collegato = () => cfg.locale || (cfg.url && cfg.k);
 
@@ -169,12 +171,12 @@ async function chiama(b, ms) {
 }
 function ricevi(j) {
   if (j.dati) { S = pulisciDati(j.dati); cache = null; }
-  if (j.rev) cfg.rev = j.rev; if (j.io) cfg.io = j.io; if (j.telefoni) telefoni = j.telefoni;
+  if (j.dati) cfg.ver = j.ver || 1; if (j.rev) cfg.rev = j.rev; if (j.io) cfg.io = j.io; if (j.telefoni) telefoni = j.telefoni;
 }
 function pulisciDati(d) {
   const s = vuoto(); TAB.forEach(t => (Array.isArray(d && d[t]) ? d[t] : []).forEach(r => {
     if (!r || !/^[A-Za-z0-9_-]{2,60}$/.test(String(r.id))) return; const o = Object.assign({}, r); o.id = String(o.id);
-    ['nome', 'v', 'p', 'q', 's', 'd', 'n', 't', 'f', 'b', 'gruppo', 'dal', 'al'].forEach(k => { if (k in o) o[k] = String(o[k]); });
+    ['nome', 'v', 'p', 'q', 'w', 's', 'd', 'n', 't', 'f', 'b', 'gruppo', 'dal', 'al'].forEach(k => { if (k in o) o[k] = String(o[k]); });
     if (t === 'mov' && !/^\d{4}-\d{2}-\d{2}$/.test(o.d || '')) return; if (t === 'mov' || t === 'auto') o.a = Number(o.a) || 0;
     if ((t === 'persone' || t === 'voci') && !o.nome) o.nome = '?'; s[t].push(o);
   })); return s;
@@ -311,7 +313,7 @@ function demo() {
 }
 
 /* ----------------------------------------------- modulo di inserimento */
-function nuovoF(o) { return Object.assign({ t: 'S', id: '', a: '', v: '', p: cfg.io, q: '', split: false, s: dividono().map(p => p.id), d: oggi(), n: '', f: 'V', b: 'B', l: '', k: '', neg: false, cerca: '' }, o || {}); }
+function nuovoF(o) { return Object.assign({ t: 'S', id: '', a: '', v: '', p: cfg.io, q: '', split: false, s: dividono().map(p => p.id), d: oggi(), n: '', f: 'V', b: 'B', l: '', k: '', w: '', neg: false, cerca: '' }, o || {}); }
 const forma = w => w === 'E' ? E : F;
 function modulo(w) {
   if (w === 'F' && !F) F = nuovoF(); const x = forma(w), el = w === 'E' ? $('#formE') : $('#formF'); if (!el) return;
@@ -329,7 +331,7 @@ function modulo(w) {
       ${x.split ? `<div><div class="f">In parti uguali tra</div><div class="chips">${S.persone.filter(p => p.attiva || x.s.includes(p.id)).sort(perOrd).map(p => `<button class="chip ${x.s.includes(p.id) ? 'on' : ''}" aria-pressed="${x.s.includes(p.id)}" data-a="fs" data-x="${p.id}">${esc(p.nome)}</button>`).join('')}</div></div>` : ''}
       <div class="g2 lar"><div><div class="f">Tipo di spesa</div><div class="seg"><button class="${x.b === 'B' ? 'on' : ''}" data-a="fc" data-x="b|B">Buona</button><button class="${x.b === 'N' ? 'on' : ''}" data-a="fc" data-x="b|N">Non buona</button></div></div>
       <div><div class="f">Natura</div><div class="seg"><button class="${x.f === 'F' ? 'on' : ''}" data-a="fc" data-x="f|F">Fissa</button><button class="${x.f === 'V' ? 'on' : ''}" data-a="fc" data-x="f|V">Variabile</button></div></div></div>
-      ${v.carb ? `<div class="g2"><div><label class="f" for="${w}l">Prezzo al litro (facoltativo)</label><input id="${w}l" data-i="l" inputmode="decimal" placeholder="1,799" value="${esc(x.l)}"></div><div><label class="f" for="${w}k">Km totali dell'auto (facoltativo)</label><input id="${w}k" data-i="k" inputmode="numeric" value="${esc(x.k)}"></div></div>` : ''}
+      ${v.carb ? `<div class="note stack"><b>Rifornimento (facoltativo)</b>${sceltaAuto() ? `<div><div class="f">Auto di</div>${chi('w', x.w || x.p)}</div>` : ''}<div class="g2"><div><label class="f" for="${w}l">Prezzo al litro</label><input id="${w}l" data-i="l" inputmode="decimal" placeholder="1,799" value="${esc(x.l)}"></div><div><label class="f" for="${w}k">Km totali dell'auto</label><input id="${w}k" data-i="k" inputmode="numeric" placeholder="${ultimiKm(x)}" value="${esc(x.k)}"></div></div><p class="tiny">Compila prezzo e km insieme, a ogni pieno: servono per il consumo.</p></div>` : ''}
       ${data}
       <label class="row small muted"><input type="checkbox" data-c="neg" ${x.neg ? 'checked' : ''}> È un reso: riduce la spesa invece di aumentarla</label></div>` : ''}`;
   } else {
@@ -346,9 +348,10 @@ function vociHtml(x) {
   const u = I().usi, c = norm(x.cerca), l = S.voci.filter(v => v.attiva && (!c || norm(v.nome + ' ' + (v.desc || '') + ' ' + v.gruppo).includes(c))).sort((a, b) => (u[b.id] || 0) - (u[a.id] || 0) || perOrd(a, b));
   return l.map(v => `<button class="voce" data-a="fv" data-x="${v.id}"><span class="i">${esc(v.icona || '•')}</span><span><b>${esc(v.nome).replace(/\//g, '/<wbr>')}</b>${tagDiv(v.divide)}</span></button>`).join('') || '<p class="small muted">Nessuna voce con questo nome.</p>';
 }
+function ultimiKm(x) { const k = Math.max(0, ...I().vivi.filter(m => m.k > 0 && m.id !== x.id && autoDi(m) === (x.w || x.p)).map(m => m.k)); return k ? 'ultimo: ' + nu(k) : 'Es. 45200'; }
 function record(x) {
   const a = Math.abs(numero(x.a)), r = { id: x.id || uid('m'), t: x.t, d: x.d, p: x.p, a: x.neg && x.t === 'S' ? -a : a, n: x.n.trim() };
-  if (x.t === 'S') { Object.assign(r, { v: x.v, s: (x.split ? x.s : [x.p]).join(','), f: x.f, b: x.b, q: '' }); const v = I().V[x.v], l = numero(x.l), k = numero(x.k); r.l = v && v.carb && l > 0 ? l : 0; r.k = v && v.carb && k > 0 ? Math.round(k) : 0; }
+  if (x.t === 'S') { Object.assign(r, { v: x.v, s: (x.split ? x.s : [x.p]).join(','), f: x.f, b: x.b, q: '' }); const v = I().V[x.v], l = numero(x.l), k = numero(x.k); r.l = v && v.carb && l > 0 ? l : 0; r.k = v && v.carb && k > 0 ? Math.round(k) : 0; r.w = r.l || r.k ? (x.w || x.p) : ''; }
   else Object.assign(r, { q: x.q, v: '', s: '', f: '', b: '' });
   return r;
 }
@@ -370,7 +373,7 @@ async function salvaF(w) {
   aggiungi([r]); F = nuovoF({ t: r.t }); disegna(); window.scrollTo(0, 0);
   toast(`${r.t === 'S' ? vo(r.v).nome : 'Pagamento'}: ${eur(cent(r.a))} registrati`, ['Annulla', 'annulla', r.id]); programma(8000);
 }
-function inForma(m, copia) { return nuovoF({ t: m.t, id: copia ? '' : m.id, a: chiaro(Math.abs(m.a).toFixed(2)), v: m.v || '', p: m.p, q: m.q || '', split: m.t === 'S' && divisa(m), s: m.t === 'S' && divisa(m) ? parti(m) : dividono().map(p => p.id), d: copia ? oggi() : m.d, n: m.n || '', f: m.f || 'V', b: m.b || 'B', l: !copia && m.l ? chiaro(m.l) : '', k: !copia && m.k ? String(m.k) : '', neg: m.a < 0 }); }
+function inForma(m, copia) { return nuovoF({ t: m.t, id: copia ? '' : m.id, a: chiaro(Math.abs(m.a).toFixed(2)), v: m.v || '', p: m.p, q: m.q || '', split: m.t === 'S' && divisa(m), s: m.t === 'S' && divisa(m) ? parti(m) : dividono().map(p => p.id), d: copia ? oggi() : m.d, n: m.n || '', f: m.f || 'V', b: m.b || 'B', l: !copia && m.l ? chiaro(m.l) : '', k: !copia && m.k ? String(m.k) : '', w: copia ? '' : m.w || '', neg: m.a < 0 }); }
 
 /* ------------------------------------------------- filtri e risultati */
 function barra() {
@@ -422,7 +425,7 @@ function analisi() {
     <div class="card stack"><h2>Per persona</h2><table><tr><th>Persona</th><th class="r">Ha pagato</th><th class="r">A suo carico</th></tr>${Object.keys(pp).filter(k => !Q.persone.length || Q.persone.includes(k)).sort((a, b) => perOrd(I().P[a] || { nome: '' }, I().P[b] || { nome: '' })).map(k => `<tr><td>${esc(pn(k))}</td><td class="r num">${eur(pp[k][0])}<br><span class="tiny muted">${eur(pp[k][0] / n)}/mese</span></td><td class="r num">${eur(pp[k][1])}<br><span class="tiny muted">${eur(pp[k][1] / n)}/mese</span></td></tr>`).join('')}</table></div>
     <div class="card"><h2 style="margin-bottom:6px">Per voce</h2>${gv.map(g => `<button class="li" data-a="soloVoce" data-x="${g.k}"><span class="grow"><span class="row between"><span class="ell">${esc(vo(g.k).icona)} ${esc(vo(g.k).nome)}</span><b class="num">${eur(g.c)}</b></span><span class="bar" style="display:block;margin:5px 0;width:${Math.max(0, 100 * g.c / mx)}%"></span><span class="tiny muted">${nu(pct(g.c, tot))}% · ${nu(g.n)} spese · media ${eur(g.c / n)}/mese</span></span></button>`).join('')}</div>
     <div class="card stack"><h2>Per gruppo</h2><table>${gg2.map(g => `<tr><td>${esc(g.k)}</td><td class="r num">${nu(pct(g.c, tot))}%</td><td class="r num"><b>${eur(g.c)}</b></td></tr>`).join('')}</table></div>
-    ${carburante(r)}
+    ${carburante(r, p)}
     <div class="card stack"><h2>Tabella incrociata</h2><div class="g2">${['pr', 'pc'].map((k, i) => `<label class="f">${i ? 'Colonne' : 'Righe'}<select data-c="q" data-k="${k}" style="margin-top:5px;color:var(--ink)">${Object.keys(DIM).map(d => `<option value="${d}" ${Q[k] === d ? 'selected' : ''}>${DIM[d][0]}</option>`).join('')}</select></label>`).join('')}</div><div class="tw">${incrociata(r)}</div></div>
     <button class="btn b" data-a="vai" data-x="elenco">Vedi le ${nu(r.length)} spese una per una</button>`;
   grafico(rg, mg);
@@ -433,10 +436,15 @@ function incrociata(r) {
   const ord = (m, d) => [...m.keys()].sort((x, y) => d === 'mese' || d === 'anno' ? x.localeCompare(y) : m.get(y) - m.get(x)), C = ord(cs, Q.pc), R = ord(rs, Q.pr);
   return `<table><tr><th>${A[0]}</th>${C.map(c => `<th class="r">${esc(B[2](c))}</th>`).join('')}<th class="r">Totale</th></tr>${R.map(a => `<tr><td>${esc(A[2](a))}</td>${C.map(c => `<td class="r num">${M.has(a + '\t' + c) ? eur0(M.get(a + '\t' + c)) : ''}</td>`).join('')}<td class="r num"><b>${eur0(rs.get(a))}</b></td></tr>`).join('')}<tr class="tot"><td>Totale</td>${C.map(c => `<td class="r num">${eur0(cs.get(c))}</td>`).join('')}<td class="r num">${eur0(tot)}</td></tr></table>`;
 }
-function carburante(r) {
-  const l = r.map(x => x.m).filter(m => m.l > 0 && m.k > 0).sort((a, b) => a.k - b.k); if (l.length < 2) return '';
-  const lt = m => m.a / m.l, km = l[l.length - 1].k - l[0].k, li = l.slice(1).reduce((t, m) => t + lt(m), 0), tt = l.reduce((t, m) => t + lt(m), 0), eu = l.slice(1).reduce((t, m) => t + m.a, 0); if (!(km > 0) || !(li > 0)) return '';
-  return `<div class="card stack"><h2>Carburante</h2><table><tr><td>Consumo medio</td><td class="r num"><b>${nu(km / li, 1)} km/l</b></td></tr><tr><td>Prezzo medio al litro</td><td class="r num">${nu(l.reduce((t, m) => t + m.a, 0) / tt, 3)} €</td></tr><tr><td>Costo per 100 km</td><td class="r num">${eur(100 * 100 * eu / km)}</td></tr></table><p class="tiny muted">Da ${l.length} rifornimenti con litro e km, tra ${nu(l[0].k)} e ${nu(l[l.length - 1].k)} km. Se manca qualche pieno, il consumo reale è peggiore di quello mostrato.</p></div>`;
+/** Consumo separato per auto; conta tutti i pieni di quell'auto nel periodo, chiunque li abbia pagati. */
+function carburante(r, p) {
+  if (!r.some(x => vo(x.m.v).carb)) return '';
+  const G = {}; I().vivi.forEach(m => { if (m.t === 'S' && m.l > 0 && m.k > 0 && m.a > 0 && m.d >= p.da && m.d <= p.a) (G[autoDi(m)] = G[autoDi(m)] || []).push(m); });
+  const righe = S.persone.slice().sort(perOrd).filter(x => G[x.id] && (!Q.persone.length || Q.persone.includes(x.id))).map(x => {
+    const l = G[x.id].sort((a, b) => a.k - b.k), lt = m => m.a / m.l, li = l.slice(1).reduce((t, m) => t + lt(m), 0), tt = l.reduce((t, m) => t + lt(m), 0), km = l[l.length - 1].k - l[0].k, eu = l.slice(1).reduce((t, m) => t + m.a, 0), ok = l.length > 1 && km > 0;
+    return `<h3>Auto di ${esc(x.nome)}</h3><table><tr><td>Consumo medio</td><td class="r num"><b>${ok ? nu(km / li, 1) + ' km/l' : '—'}</b></td></tr><tr><td>Prezzo medio al litro</td><td class="r num">${nu(l.reduce((t, m) => t + m.a, 0) / tt, 3)} €</td></tr><tr><td>Costo per 100 km</td><td class="r num">${ok ? eur(100 * 100 * eu / km) : '—'}</td></tr></table><p class="tiny muted">${ok ? `Da ${l.length} rifornimenti, tra ${nu(l[0].k)} e ${nu(l[l.length - 1].k)} km.` : 'Il consumo compare dal secondo rifornimento con prezzo e km.'}</p>`;
+  });
+  return righe.length ? `<div class="card stack"><h2>Carburante</h2>${righe.join('')}<p class="tiny muted">Se manca qualche pieno, il consumo reale è peggiore di quello mostrato.</p></div>` : '';
 }
 let grafDati = [];
 function grafico(r, ms) {
@@ -496,7 +504,7 @@ const scelta = (id, l, o, v) => `<label class="f">${l}<select id="${id}" style="
 const spunta = (id, l, v) => `<label class="row"><input type="checkbox" id="${id}" ${v ? 'checked' : ''}> ${l}</label>`;
 function dettaglio(id) {
   const m = I().vivi.concat(I().canc).find(x => x.id === id); if (!m) return; const q = m.t === 'S' ? quote(m) : null, R = (a, b) => `<tr><td class="muted">${a}</td><td class="r">${b}</td></tr>`;
-  apriFoglio(m.t === 'S' ? vo(m.v).nome : m.t === 'R' ? 'Soldi resi' : 'Saldo iniziale', `<div class="card"><table>${R('Importo', `<b class="num">${eur(cent(m.a))}</b>`)}${R('Data', gg(m.d))}${m.t === 'S' ? R('Pagato da', esc(pn(m.p))) + R('Divisione', divisa(m) ? Object.keys(q).map(p => `${esc(pn(p))} ${eur(q[p])}`).join('<br>') : 'non divisa') + R('Tipo', BN[m.b]) + R('Natura', FV[m.f]) : R(m.t === 'R' ? 'Chi rende i soldi' : 'Chi deve', esc(pn(m.p))) + R('A chi', esc(pn(m.q)))}${m.l ? R('Rifornimento', `${nu(m.l, 3)} €/l · ${nu(m.a / m.l)} litri`) : ''}${m.k ? R('Km auto', nu(m.k)) : ''}${m.n ? R('Nota', esc(m.n)) : ''}${m.o ? R('Origine', m.o === 'auto' ? 'spesa automatica' : 'importata il ' + gg(m.o.slice(4))) : ''}${m.u && I().P[m.u] ? R('Inserita da', esc(pn(m.u)) + (m.c ? ' il ' + gg(m.c) : '')) : ''}${m.m ? R('Corretta', 'il ' + gg(m.m)) : ''}</table></div>
+  apriFoglio(m.t === 'S' ? vo(m.v).nome : m.t === 'R' ? 'Soldi resi' : 'Saldo iniziale', `<div class="card"><table>${R('Importo', `<b class="num">${eur(cent(m.a))}</b>`)}${R('Data', gg(m.d))}${m.t === 'S' ? R('Pagato da', esc(pn(m.p))) + R('Divisione', divisa(m) ? Object.keys(q).map(p => `${esc(pn(p))} ${eur(q[p])}`).join('<br>') : 'non divisa') + R('Tipo', BN[m.b]) + R('Natura', FV[m.f]) : R(m.t === 'R' ? 'Chi rende i soldi' : 'Chi deve', esc(pn(m.p))) + R('A chi', esc(pn(m.q)))}${m.l ? R('Rifornimento', `${nu(m.l, 3)} €/l · ${nu(m.a / m.l)} litri`) : ''}${m.k ? R('Km auto', nu(m.k)) : ''}${m.l || m.k ? R('Auto di', esc(pn(autoDi(m)))) : ''}${m.n ? R('Nota', esc(m.n)) : ''}${m.o ? R('Origine', m.o === 'auto' ? 'spesa automatica' : 'importata il ' + gg(m.o.slice(4))) : ''}${m.u && I().P[m.u] ? R('Inserita da', esc(pn(m.u)) + (m.c ? ' il ' + gg(m.c) : '')) : ''}${m.m ? R('Corretta', 'il ' + gg(m.m)) : ''}</table></div>
     ${m.x ? `<button class="btn p b" data-a="recupera" data-x="${m.id}">Recupera dal cestino</button>` : `${m.t !== 'I' ? `<button class="btn b" data-a="ripeti" data-x="${m.id}">Ripeti con la data di oggi</button>` : ''}${m._attesa ? `<button class="btn g b" style="color:var(--bad)" data-a="annulla" data-x="${m.id}">Elimina (non ancora inviata)</button>` : `<button class="btn b" data-a="correggi" data-x="${m.id}">Correggi o elimina${isAdm() ? '' : ' (serve la password)'}</button>`}`}`);
 }
 function editor(m) { E = m; apriFoglio(m.id ? 'Correggi' : 'Saldo iniziale', '<div data-form="E" id="formE"></div>'); modulo('E'); }

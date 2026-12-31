@@ -47,6 +47,8 @@ Su iPhone conviene prima aggiungere l'app alla schermata Home e poi incollare il
 
 **Ho aggiornato `Codice.gs`.** In Apps Script: *Gestisci deployment → matita → Nuova versione*. L'indirizzo resta lo stesso.
 
+**Come funziona il consumo dell'auto?** Nelle voci di tipo carburante si indicano l'auto (di chi è), il prezzo al litro e i km totali. In Analisi compare il consumo di ogni auto.
+
 ## File
 
 | File | Contenuto |
