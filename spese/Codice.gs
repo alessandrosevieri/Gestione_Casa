@@ -41,9 +41,10 @@ var SCHEMA = {
   mov: { sheet: 'Movimenti', cols: [
     ['d', 'Data', 'd'], ['t', 'Tipo'], ['pn', 'Persona'], ['qn', 'AChi'], ['vn', 'Voce'], ['a', 'Importo', 'n'], ['sn', 'DivisaTra'], ['n', 'Nota'],
     ['f', 'FissaVariabile'], ['b', 'BuonaNonBuona'], ['l', 'PrezzoLitro', 'n'], ['k', 'KmAuto', 'n'], ['id', 'ID'], ['p', 'PersonaID'], ['q', 'AChiID'], ['v', 'VoceID'], ['s', 'DivisaTraID'],
-    ['o', 'Origine'], ['c', 'InseritoIl'], ['u', 'InseritoDaID'], ['m', 'ModificatoIl'], ['x', 'Eliminato', 'b']
+    ['o', 'Origine'], ['c', 'InseritoIl'], ['u', 'InseritoDaID'], ['m', 'ModificatoIl'], ['x', 'Eliminato', 'b'], ['w', 'AutoDiID']
   ]}
 };
+var COLONNE_AGGIUNTE = { Movimenti: ['AutoDiID'] };   // arrivate con gli aggiornamenti: si creano da sole nei fogli gia' in uso
 var FV = { F: 'Fissa', V: 'Variabile' }, BN = { B: 'Buona', N: 'Non buona' };
 
 /* ------------------------------------------------------------------ menu */
@@ -187,7 +188,7 @@ function risposta_(ss, io, adm, res) {
       return o;
     });
   });
-  return { ok: 1, rev: rev_(), io: io, adm: adm, dati: data, rifiutati: res.rifiutati };
+  return { ok: 1, ver: 2, rev: rev_(), io: io, adm: adm, dati: data, rifiutati: res.rifiutati };
 }
 
 /* --------------------------------------------------------- scrittura dati */
@@ -212,7 +213,7 @@ function applica_(ss, ops, io, adm) {
     var prima = tb.perId[id];
     if (op.a === 'togli') {
       if (op.t === 'mov' || !prima) { rif.push({ id: id, perche: 'non eliminabile' }); return; }
-      var usata = op.t !== 'auto' && T.mov.righe.concat(T.mov.nuove, T.auto.righe, T.auto.nuove).some(function (m) { return m.v === id || m.p === id || m.q === id || (',' + m.s + ',').indexOf(',' + id + ',') >= 0; });
+      var usata = op.t !== 'auto' && T.mov.righe.concat(T.mov.nuove, T.auto.righe, T.auto.nuove).some(function (m) { return m.v === id || m.p === id || m.q === id || m.w === id || (',' + m.s + ',').indexOf(',' + id + ',') >= 0; });
       if (usata) { rif.push({ id: id, perche: 'ha gia\' dei movimenti: puoi solo disattivarla' }); return; }
       tb.togli = tb.togli || {}; tb.togli[id] = 1; delete tb.perId[id]; toccato = true;
       registro.push([ora, nome_(T, io), 'Eliminato ' + op.t, id, JSON.stringify(prima)]);
@@ -305,10 +306,11 @@ function controlla_(t, r, T) {
     if (!ids.length) return 'manca chi partecipa alla spesa';
     for (var i = 0; i < ids.length; i++) { if (!T.persone.perId[ids[i]] || visti[ids[i]]) return 'partecipanti non validi'; visti[ids[i]] = 1; }
     r.q = '';
+    if (r.w && !T.persone.perId[r.w]) return 'auto non trovata';
   } else {
     if (!T.persone.perId[r.q] || r.q === r.p) return 'indica due persone diverse';
     if (r.a < 0) return 'importo non valido';
-    r.v = ''; r.s = ''; r.f = ''; r.b = ''; r.l = 0; r.k = 0;
+    r.v = ''; r.s = ''; r.f = ''; r.b = ''; r.l = 0; r.k = 0; r.w = '';
   }
   return '';
 }
@@ -325,7 +327,16 @@ function prepara_(ss) {
 }
 function foglio_(ss, nome, cols) {
   var sh = ss.getSheetByName(nome);
-  if (sh && sh.getLastRow() > 0) return sh;
+  if (sh && sh.getLastRow() > 0) {
+    (COLONNE_AGGIUNTE[nome] || []).forEach(function (t) {
+      var n = sh.getLastColumn();
+      if (sh.getRange(1, 1, 1, n).getValues()[0].map(String).indexOf(t) >= 0) return;
+      if (sh.getMaxColumns() < n + 1) sh.insertColumnsAfter(sh.getMaxColumns(), 1);
+      sh.getRange(1, n + 1, sh.getMaxRows(), 1).setNumberFormat('@');
+      sh.getRange(1, n + 1, 1, 1).setValues([[t]]).setFontWeight('bold').setBackground('#e4ebf5');
+    });
+    return sh;
+  }
   if (!sh) sh = ss.insertSheet(nome);
   if (sh.getMaxColumns() < cols.length) sh.insertColumnsAfter(sh.getMaxColumns(), cols.length - sh.getMaxColumns());
   cols.forEach(function (c, i) { sh.getRange(1, i + 1, sh.getMaxRows(), 1).setNumberFormat(formato_(c)); });
